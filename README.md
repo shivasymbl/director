@@ -1,10 +1,10 @@
 # Director
 
-Director helps keep your coding agents moving in bb or cmux. It reviews stopped agents and asks for your approval before taking action.
+Director helps keep your coding agents moving in bb, cmux, or Orca. It reviews stopped agents and asks for your approval before taking action.
 
 ## Quick start
 
-**Requires:** macOS, Python 3.9+, and bb or cmux with an authenticated agent provider. No Python packages to install.
+**Requires:** macOS, Python 3.9+, and bb, cmux, or Orca with an authenticated agent provider. No Python packages to install.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/vectal-labs/director/main/install.sh | sh
@@ -19,9 +19,9 @@ director uninstall          # keep rules and history
 director uninstall --purge  # also remove personal data
 ```
 
-For cmux, run `cmux hooks setup` so watched agents report their state. Say **“scan”** or **“next”** when you want a review. Recurring scans require a separate instruction.
+For cmux, run `cmux hooks setup` so watched agents report their state. The installer does not launch Orca yet; for Orca, use a source checkout (below) with `--app orca` from an Orca terminal. Say **“scan”** or **“next”** when you want a review. Recurring scans require a separate instruction.
 
-See [installation options and removal](docs/install.md). To work from source, clone this repo, run `python3 director/setup.py --app bb` (or `cmux`), then tell your agent: `Read ROLE.md and be the Director.`
+See [installation options and removal](docs/install.md). To work from source, clone this repo, run `python3 director/setup.py --app bb` (or `cmux`, `orca`), then tell your agent: `Read ROLE.md and be the Director.`
 
 ## How it behaves
 

@@ -159,6 +159,27 @@ class OutcomeTests(unittest.TestCase):
         self.assertEqual(self.records()[-1]["observation"]["id"], "MOVED")
         self.assertNotIn("bb", self.case.called())
 
+    def test_orca_confirmation_follows_session_and_needs_working(self):
+        self.case.orca_fixture()
+        env = self.case.orca_env()
+        scan = self.case.scan(env=env)
+        self.case.cli("log.py", "run", "--picked", "term_stopped", "--decision", "unblock", "--seen", "blocked",
+                      "--reason", "obvious next step", "--proposed-action", "CONTINUE", "--scan", scan["scan"], env=env)
+        self.outcome("sent")
+        self.case.cli("log.py", "confirm", "--run", "1", env=env)
+        self.assertEqual(self.records()[-1]["status"], "sent")
+        data = self.case.fixture["orca"]
+        data["agents"][1].update(orcaSessionId="different", state="working")
+        self.case.save_fixture()
+        self.case.cli("log.py", "confirm", "--run", "1", env=env)
+        self.assertEqual(self.records()[-1]["status"], "sent")
+        data["agents"][1].update(orcaSessionId="s-stopped")
+        self.case.save_fixture()
+        self.case.cli("log.py", "confirm", "--run", "1", env=env)
+        self.assertEqual(self.records()[-1]["status"], "resumed")
+        self.assertEqual(self.records()[-1]["observation"]["id"], "term_stopped")
+        self.assertEqual(set(self.case.called()), {"orca"})
+
     def test_confirmation_cannot_read_the_other_app(self):
         self.proposal()
         self.outcome("sent")

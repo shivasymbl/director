@@ -6,7 +6,7 @@ import os
 import pathlib
 
 try:
-    from . import bb_app, cmux_app, lessons, memory, migrate, preferences
+    from . import bb_app, cmux_app, lessons, memory, migrate, orca_app, preferences
     from .scan import launch_app
 except ImportError:
     import bb_app
@@ -14,6 +14,7 @@ except ImportError:
     import lessons
     import memory
     import migrate
+    import orca_app
     import preferences
     from scan import launch_app
 
@@ -60,7 +61,7 @@ def find_run(rows, number):
 def observe_resume(review):
     """One read-only check of the recorded agent in the current launch app."""
     app = review.get("app")
-    if app not in {"bb", "cmux"}:
+    if app not in memory.APPS:
         raise ValueError("confirmation requires a review saved with --scan")
     launch_app(app)  # Never inspect an app this Director was not launched in.
     observed = {"id": review["picked"], "status": "unknown"}
@@ -70,6 +71,18 @@ def observe_resume(review):
             if thread["id"] != review["picked"]:
                 raise ValueError("bb returned a different thread")
             observed.update(status=thread["status"])
+        elif app == "orca":
+            if not review.get("review_key"):
+                raise ValueError("confirmation requires the recorded Orca session")
+            live = orca_app.terminals(orca_app.orca("terminal", "list"))
+            agents = [a for a in orca_app.orca("agent", "list")["agents"] if isinstance(a, dict)
+                      and a.get("kind") == "terminal" and a.get("paneKey") in live
+                      and f"orca:{a.get('agent')}:{a.get('orcaSessionId')}" == review["review_key"]]
+            if agents:
+                agent = max(agents, key=lambda a: a.get("updatedAt") or 0)
+                terminal = live[agent["paneKey"]]
+                observed.update(id=terminal["handle"], status=orca_app.status(agent, terminal),
+                                review_key=review["review_key"])
         else:
             if not review.get("review_key"):
                 raise ValueError("confirmation requires the recorded cmux session")
@@ -142,7 +155,7 @@ def record(args):
             if args.cmd == "confirm":
                 if review.get("outcome") != expected:
                     raise ValueError("action changed during confirmation; check it again")
-                resumed = observed["status"] == {"bb": "active", "cmux": "running"}[review["app"]]
+                resumed = observed["status"] == memory.RUNNING_STATUS[review["app"]]
                 status = "resumed" if resumed else review["action_status"]
                 detail = "observed the agent running" if resumed else f"not confirmed: {observed['status']}"
                 row = {"kind": "outcome", "run": args.run, "ts": memory.timestamp(),

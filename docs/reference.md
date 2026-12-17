@@ -4,7 +4,7 @@ For installation and launch, see the [quick start](../README.md#quick-start) and
 
 ## Setup and personal rules
 
-`python3 director/setup.py --app bb` (or `--app cmux`) checks macOS, Python, and the chosen CLI. It copies missing starter files from `templates/profile/` into `profile/` and keeps existing teaching. You can rerun it safely. See [profile.md](profile.md) for developing public defaults while using a private profile.
+`python3 director/setup.py --app bb` (or `--app cmux`, `--app orca`) checks macOS, Python, and the chosen CLI. It copies missing starter files from `templates/profile/` into `profile/` and keeps existing teaching. You can rerun it safely. See [profile.md](profile.md) for developing public defaults while using a private profile.
 
 - `what.md`: what Director should do.
 - `how.md`: how it should work.
@@ -16,6 +16,8 @@ See [scoped correction memory](memory.md) for lesson kinds, boundaries, and endi
 Read and edit the examples before starting. Share the Git repo with teammates; each person keeps their own teaching in gitignored `profile/` and history in gitignored `state/`.
 
 For cmux, run `cmux hooks setup` once so Claude Code, Codex, Pi, and other agents report their state.
+
+For Orca, keep agent status hooks on (`orca agent hooks status --json`), then open this checkout in an Orca terminal and tell your agent: `Read ROLE.md and be the Director.` The installer's `director setup` and `director start` do not launch Orca sessions yet. Director reviews Orca terminal agents; Orca chats are counted in the scan but not reviewed.
 
 ## Launch from the bb CLI
 
@@ -31,18 +33,18 @@ The agent detects its launch app, reads the matching skill, and runs `python3 di
 ## Repository layout
 
 - [`ROLE.md`](../ROLE.md) is the system prompt: Director’s role, loop, and limits. App commands live in the skills.
-- [The bb skill](../.agents/skills/director-bb/SKILL.md) and [the cmux skill](../.agents/skills/director-cmux/SKILL.md) hold their app’s mechanics. Director reads the one for its launch app. `.claude/skills` links to `.agents/skills` so Claude Code finds them too.
+- [The bb skill](../.agents/skills/director-bb/SKILL.md), [the cmux skill](../.agents/skills/director-cmux/SKILL.md), and [the Orca skill](../.agents/skills/director-orca/SKILL.md) hold their app’s mechanics. Director reads the one for its launch app. `.claude/skills` links to `.agents/skills` so Claude Code finds them too.
 - [`scan.py`](../director/scan.py) finds stopped agents, ranks them using review memory, and saves a scan. Scanning is read-only.
-- [`bb_app.py`](../director/bb_app.py) and [`cmux_app.py`](../director/cmux_app.py) are the read-only app adapters.
+- [`bb_app.py`](../director/bb_app.py), [`cmux_app.py`](../director/cmux_app.py), and [`orca_app.py`](../director/orca_app.py) are the read-only app adapters.
 - [`memory.py`](../director/memory.py) holds review memory, cooldown, and the dormant sampler. [`log.py`](../director/log.py) records reviews, corrections, and stats.
 - `tests/` holds the unit tests and fake-CLI workflow tests. `docs/` holds scope, open questions, and reference material.
 - `profile/` holds personal rules, settings, priorities, and durable lessons. `state/` holds the review log, scans, temporary lessons, and launch records. Both are gitignored. `private/` is unrelated private storage. See [profile.md](profile.md).
 
 ## App selection
 
-`director/scan.py` detects the launch app from `BB_THREAD_ID` or `CMUX_SURFACE_ID`. It refuses to run when neither or both are set. If both are set, pass `--app bb|cmux` only for the app you are actually inside.
+`director/scan.py` detects the launch app from `BB_THREAD_ID`, `CMUX_SURFACE_ID`, or `ORCA_TERMINAL_HANDLE`. It refuses to run when none or more than one is set. If more than one is set, pass `--app bb|cmux|orca` only for the app you are actually inside.
 
-The bb adapter calls `bb` only. The cmux adapter calls `cmux` and reads `~/.cmuxterm` only. Tests enforce this separation with fake binaries that fail if the wrong app is called.
+The bb adapter calls `bb` only. The cmux adapter calls `cmux` and reads `~/.cmuxterm` only. The Orca adapter calls `orca agent list` and `orca terminal list` only. Orca's CLI does not report keystroke times, so the Orca adapter treats an agent's last status change as the latest possible human input. Tests enforce this separation with fake binaries that fail if the wrong app is called.
 
 ## Commands
 

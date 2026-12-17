@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Scan the app Director was launched in for stopped agents. Save JSON with review history and a reproducible suggestion.
 
-The launch app is detected from the environment: BB_THREAD_ID means bb, CMUX_SURFACE_ID means cmux.
+The launch app is detected from the environment: BB_THREAD_ID means bb, CMUX_SURFACE_ID means cmux,
+ORCA_TERMINAL_HANDLE means Orca.
 Director watches only that app. This script only reads; it never messages an agent or resolves a prompt.
 """
 import argparse
@@ -12,16 +13,17 @@ import random
 import time
 
 try:
-    from . import bb_app, cmux_app, lessons, memory, migrate, preferences
+    from . import bb_app, cmux_app, lessons, memory, migrate, orca_app, preferences
 except ImportError:
     import bb_app
     import cmux_app
     import lessons
     import memory
     import migrate
+    import orca_app
     import preferences
 
-APPS = {"bb": bb_app, "cmux": cmux_app}
+APPS = {"bb": bb_app, "cmux": cmux_app, "orca": orca_app}
 
 
 def launch_app(choice, environ=os.environ):
@@ -31,13 +33,14 @@ def launch_app(choice, environ=os.environ):
             raise ValueError(f"--app {choice} but {APPS[choice].SELF_VAR} is not set; Director watches only the app it was launched in")
         return choice
     if len(present) != 1:
-        raise ValueError("cannot tell the launch app: exactly one of BB_THREAD_ID or CMUX_SURFACE_ID must be set, or pass --app")
+        raise ValueError("cannot tell the launch app: exactly one of BB_THREAD_ID, CMUX_SURFACE_ID, or "
+                         "ORCA_TERMINAL_HANDLE must be set, or pass --app")
     return present[0]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--app", choices=sorted(APPS), help="only needed when both apps' variables are set")
+    parser.add_argument("--app", choices=sorted(APPS), help="only needed when more than one app's variable is set")
     parser.add_argument("--self", help="own thread or surface id; defaults to the launch app's variable")
     parser.add_argument("--hours", type=float, help="optional recency filter; default is all stopped agents")
     parser.add_argument("--seed", type=int, help="reproduce the random draw")

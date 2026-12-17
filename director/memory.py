@@ -17,6 +17,10 @@ SCANS = STATE / "scans"
 DECISIONS = ("unblock", "leave", "wait_for_david", "deny")
 OUTCOMES = ("sent", "queued", "failed", "skipped")
 LESSON_KINDS = ("general_preference", "project_decision", "temporary_instruction", "exception")
+APPS = {"bb", "cmux", "orca"}
+# Apps whose review history follows the agent session (review_key) rather than the scanned id.
+SESSION_KEYED = {"cmux", "orca"}
+RUNNING_STATUS = {"bb": "active", "cmux": "running", "orca": "working"}
 
 
 def lesson_deadline(value):
@@ -63,7 +67,7 @@ def validate_lesson(lesson, bound=False):
         if scope == "general":
             if lesson.get("app") is not None or lesson.get("target") is not None:
                 raise ValueError("general lessons cannot carry a project/thread binding")
-        elif (lesson.get("app") not in {"bb", "cmux"}
+        elif (lesson.get("app") not in APPS
               or not isinstance(lesson.get("target"), str) or not lesson["target"].strip()):
             raise ValueError("stored lesson needs an app and a stable scope target")
 
@@ -76,12 +80,12 @@ def new_lesson(value, review, existing_ids=()):
     app, target = None, None
     if scope != "general":
         app = review.get("app")
-        if app not in {"bb", "cmux"}:
+        if app not in APPS:
             raise ValueError("scoped lessons require a review recorded with --scan")
         if scope == "project":
             target = review.get("project")
         else:
-            target = review.get("review_key") if app == "cmux" else review["picked"]
+            target = review.get("review_key") if app in SESSION_KEYED else review["picked"]
         if not target:
             raise ValueError("the original review lacks a verified scope target; record a new review with --scan")
     number = len(review.get("corrections", [])) + 1
@@ -121,7 +125,7 @@ def attach_lessons(candidates, runs, now, app, records=None):
         for lesson in active:
             scope = lesson["scope"]
             target = candidate.get("project") if scope == "project" else (
-                candidate.get("review_key") if app == "cmux" else candidate["id"])
+                candidate.get("review_key") if app in SESSION_KEYED else candidate["id"])
             if scope == "general" or (lesson["app"] == app and lesson["target"] == target):
                 matches.append(lesson)
         candidate["lessons"] = matches
@@ -189,8 +193,8 @@ def apply_outcome(review, event):
             raise ValueError("invalid resume observation")
         app = review.get("app")
         same_target = (observed.get("review_key") == review.get("review_key") and bool(review.get("review_key"))
-                       if app == "cmux" else observed.get("id") == review["picked"])
-        running_status = {"bb": "active", "cmux": "running"}.get(app)
+                       if app in SESSION_KEYED else observed.get("id") == review["picked"])
+        running_status = RUNNING_STATUS.get(app)
         if not running_status or observed.get("status") != running_status or not same_target:
             raise ValueError("a confirmed resume needs a running observation of the reviewed agent")
         dt.datetime.fromisoformat(observed["observed_at"])

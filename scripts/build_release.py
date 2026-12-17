@@ -29,6 +29,7 @@ RUNTIME_FILES = (
     "director/plugins.py",
     "director/storage.py",
     "director/migrate.py",
+    "director/orca_app.py",
     "director/scan.py",
     "director/setup.py",
     "director/viewer/__init__.py",
@@ -51,6 +52,7 @@ INSTRUCTION_FILES = (
     "docs/viewer.md",
     ".agents/skills/director-bb/SKILL.md",
     ".agents/skills/director-cmux/SKILL.md",
+    ".agents/skills/director-orca/SKILL.md",
     ".agents/skills/director-teachings/SKILL.md",
 )
 TEMPLATE_FILES = tuple(f"templates/profile/{name}.md" for name in ("what", "how", "limits", "qa"))

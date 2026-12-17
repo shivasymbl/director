@@ -9,7 +9,7 @@ import tempfile
 import time
 import unittest
 
-SCRIPTS = ("scan.py", "log.py", "memory.py", "bb_app.py", "cmux_app.py",
+SCRIPTS = ("scan.py", "log.py", "memory.py", "bb_app.py", "cmux_app.py", "orca_app.py",
            "storage.py", "migrate.py", "preferences.py", "lessons.py")
 FAKE = f"#!{sys.executable}\n" + '''import json, os, sys
 from pathlib import Path
@@ -35,6 +35,10 @@ elif app == "cmux" and args == ["tree", "--all", "--id-format", "both"]:
     result = data["tree"]
 elif app == "cmux" and args[:2] == ["read-screen", "--surface"]:
     sys.exit(print(data["screens"][args[2]]))
+elif app == "orca" and args == ["agent", "list"]:
+    result = {"id": "1", "ok": True, "result": {"agents": data["agents"], "truncated": False}}
+elif app == "orca" and args == ["terminal", "list"]:
+    result = {"id": "2", "ok": True, "result": {"terminals": data["terminals"], "truncated": False}}
 else:
     sys.exit("unexpected " + app + " action: " + repr(args))
 print(json.dumps(result))
@@ -50,11 +54,11 @@ class CliTests(unittest.TestCase):
         scripts.mkdir()
         for name in SCRIPTS:
             shutil.copy(Path(__file__).resolve().parents[1] / "director" / name, scripts / name)
-        for app in ("bb", "cmux"):
+        for app in ("bb", "cmux", "orca"):
             (self.root / app).write_text(FAKE)
             (self.root / app).chmod(0o755)
         self.calls = self.root / "calls.jsonl"
-        clean = {k: v for k, v in os.environ.items() if not k.startswith(("BB_", "CMUX_"))}
+        clean = {k: v for k, v in os.environ.items() if not k.startswith(("BB_", "CMUX_", "ORCA_"))}
         self.env = {**clean, "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
                     "FAKE_FIXTURE": str(self.root / "fixture.json"), "FAKE_CALLS": str(self.calls),
                     "BB_THREAD_ID": "self"}
@@ -260,6 +264,60 @@ class CliTests(unittest.TestCase):
         self.assertIn("tree", result.stderr)
         self.assertFalse((self.root / "state" / "scans").exists())
 
+    def orca_env(self):
+        env = {k: v for k, v in self.env.items() if k != "BB_THREAD_ID"}
+        return {**env, "ORCA_TERMINAL_HANDLE": "term_self"}
+
+    def orca_fixture(self):
+        now = int(time.time() * 1000)
+        agent = {"kind": "terminal", "agent": "claude", "state": "done", "worktreeId": "wt-1", "workspace": "feature",
+                 "repo": "demo", "title": "Claude Code", "lastAssistantMessage": "Tests pass. Ship it?",
+                 "updatedAt": now - 900_000}
+        panes = {"self": "done", "stopped": "done", "fresh": "done", "busy": "working"}
+        self.fixture = {"orca": {
+            "agents": [{**agent, "orcaSessionId": f"s-{name}", "paneKey": f"tab-{name}:leaf-{name}", "state": state}
+                       for name, state in panes.items()],
+            "terminals": [{"handle": f"term_{name}", "tabId": f"tab-{name}", "leafId": f"leaf-{name}",
+                           "worktreeId": "wt-1", "worktreePath": "/repo", "connected": True, "writable": True}
+                          for name in panes]}}
+        self.fixture["orca"]["agents"][2]["updatedAt"] = now
+        self.save_fixture()
+
+    def test_orca_director_scans_orca_only(self):
+        self.orca_fixture()
+        first = self.scan(env=self.orca_env())
+        self.assertEqual((first["app"], first["self"]), ("orca", "term_self"))
+        self.assertEqual([r["id"] for r in first["candidates"]], ["term_stopped"])
+        self.assertEqual(first["skipped_user_recent"], ["term_fresh"])
+        self.assertEqual(first["dropped"], {"chat": 0, "unnamed": 0, "self": 1, "closed": 0, "running": 1, "old": 0})
+        self.assertEqual(first["selection"]["suggested"], "term_stopped")
+        self.assertEqual(first["candidates"][0]["title"], "demo · feature · claude")
+        self.assertEqual(first["coverage"], "full")
+        self.log_review(first, picked="term_stopped")
+        stored = json.loads(self.log_path.read_text())
+        self.assertEqual((stored["app"], stored["review_key"]), ("orca", "orca:claude:s-stopped"))
+        second = self.scan(env=self.orca_env())
+        self.assertEqual(second["candidates"][0]["eligibility_reason"], "leave_cooldown")
+        self.fixture["orca"]["agents"][1]["lastAssistantMessage"] = "Error: tests failed"
+        self.save_fixture()
+        self.assertEqual(self.scan(env=self.orca_env())["candidates"][0]["eligibility_reason"], "state_changed")
+        self.assertEqual(set(self.called()), {"orca"})
+
+    def test_orca_history_follows_session_across_terminals(self):
+        self.orca_fixture()
+        self.log_review(self.scan(env=self.orca_env()), picked="term_stopped")
+        data = self.fixture["orca"]
+        moved = {**data["agents"][1], "paneKey": "tab-moved:leaf-moved"}
+        data["agents"][1]["orcaSessionId"] = "after-clear"
+        data["agents"].append(moved)
+        data["terminals"].append({**data["terminals"][1], "handle": "term_moved", "tabId": "tab-moved",
+                                  "leafId": "leaf-moved"})
+        self.save_fixture()
+        rows = {row["id"]: row for row in self.scan(env=self.orca_env())["candidates"]}
+        self.assertEqual(rows["term_stopped"]["history"]["pick_count"], 0)
+        self.assertEqual(rows["term_moved"]["history"]["pick_count"], 1)
+        self.assertEqual(set(self.called()), {"orca"})
+
     def test_launch_app_must_be_unambiguous(self):
         neither = {k: v for k, v in self.env.items() if k != "BB_THREAD_ID"}
         both = {**self.cmux_env(), "BB_THREAD_ID": "self"}
@@ -276,6 +334,9 @@ class CliTests(unittest.TestCase):
         result = self.cli("scan.py", "--app", "cmux", check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("CMUX_SURFACE_ID is not set", result.stderr)
+        result = self.cli("scan.py", "--app", "orca", check=False, env=self.cmux_env())
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ORCA_TERMINAL_HANDLE is not set", result.stderr)
         self.assertEqual(self.called(), [])
 
 

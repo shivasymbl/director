@@ -170,6 +170,14 @@ class SetupTests(unittest.TestCase):
         self.assertTrue((self.root / "profile" / "limits.md").is_file())
         self.assertFalse((self.root / "cmux.called").exists())
 
+    def test_orca_setup_needs_only_orca_and_leaves_hooks_alone(self):
+        self.tool("orca")
+        result = self.setup("orca")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("orca agent hooks status", result.stdout)
+        self.assertTrue((self.root / "profile" / "limits.md").is_file())
+        self.assertFalse((self.root / "orca.called").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

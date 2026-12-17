@@ -41,7 +41,7 @@ def read_templates(root=ROOT):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--app", required=True, choices=("bb", "cmux"), help="the app you will use")
+    parser.add_argument("--app", required=True, choices=("bb", "cmux", "orca"), help="the app you will use")
     parser.add_argument("--quiet", action="store_true", help="suppress instructions when called by the installer")
     args = parser.parse_args()
     say = (lambda *a, **kw: None) if args.quiet else print
@@ -54,10 +54,11 @@ def main():
         from cmux_app import cmux_bin
         binary = cmux_bin()
     else:
-        binary = "bb"
+        binary = args.app
     if not shutil.which(binary):
-        hint = ("Install cmux in /Applications or add its CLI to PATH." if args.app == "cmux"
-                else "Install bb and add its CLI to PATH.")
+        hint = {"cmux": "Install cmux in /Applications or add its CLI to PATH.",
+                "orca": "Run setup from an Orca terminal, or install the CLI from Orca Settings > General > Orca CLI.",
+                }.get(args.app, "Install bb and add its CLI to PATH.")
         parser.exit(1, f"Missing {args.app} CLI. {hint} Then run setup again.\n")
     say(f"Requirements OK: macOS, Python {sys.version.split()[0]}, {args.app} CLI.")
 
@@ -92,6 +93,8 @@ def main():
     say("\nRead and edit the rules in profile/ before starting.")
     if args.app == "cmux":
         say("Run cmux hooks setup once so your agents report their state.")
+    if args.app == "orca":
+        say("Director sees Orca agents only while agent status hooks are on. Check with: orca agent hooks status")
     say(f"Open this repo in {args.app} and tell your agent: Read ROLE.md and be the Director.")
 
 
